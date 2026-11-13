@@ -146,6 +146,7 @@ func AllCiliumCRDResourceNames(bgpCfg bgpConfig.BGPConfig, ndCfg networkDriverCo
 	res := append(agentCRDResourceNames(bgpCfg, ndCfg), GatewayAPIResourceNames()...)
 	res = append(res,
 		CRDResourceName(v2.CNCName),
+		CRDResourceName(v2alpha1.CRGName),
 	)
 	return res
 }

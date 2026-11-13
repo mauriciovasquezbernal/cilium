@@ -29,6 +29,7 @@ import (
 	"github.com/cilium/cilium/pkg/node/addressing"
 	fakenode "github.com/cilium/cilium/pkg/node/fake"
 	nodeTypes "github.com/cilium/cilium/pkg/node/types"
+	"github.com/cilium/cilium/pkg/routinggroup"
 	"github.com/cilium/cilium/pkg/testutils"
 	"github.com/cilium/cilium/pkg/testutils/netns"
 )
@@ -291,9 +292,51 @@ func TestClassifyRemoteCIDRs(t *testing.T) {
 		remoteNode   *nodeTypes.Node
 		entries      []subnetmap.SubnetTableEntry
 		autoDirect   bool
+		localGroup   string
+		remoteGroup  string
 		wantTunnel   []netip.Prefix
 		wantDirect   []netip.Prefix
 	}{
+		{
+			name:         "shared routing group, empty topology - direct",
+			localPodCIDR: "10.244.0.0/24",
+			remoteNode:   makeNodeWithPodCIDRs("10.0.0.10", "10.244.1.0/24", "10.245.0.0/24"),
+			entries:      []subnetmap.SubnetTableEntry{},
+			autoDirect:   true,
+			localGroup:   "a",
+			remoteGroup:  "a",
+			wantDirect:   mustPrefixes("10.244.1.0/24", "10.245.0.0/24"),
+		},
+		{
+			name:         "no shared routing group - tunnel",
+			localPodCIDR: "10.244.0.0/24",
+			remoteNode:   makeNodeWithPodCIDRs("10.0.0.10", "10.244.1.0/24"),
+			entries:      []subnetmap.SubnetTableEntry{},
+			autoDirect:   true,
+			localGroup:   "a",
+			remoteGroup:  "b",
+			wantTunnel:   mustPrefixes("10.244.1.0/24"),
+		},
+		{
+			name:         "nodes in no routing group - tunnel",
+			localPodCIDR: "10.244.0.0/24",
+			remoteNode:   makeNodeWithPodCIDRs("10.0.0.10", "10.244.1.0/24"),
+			entries:      []subnetmap.SubnetTableEntry{},
+			autoDirect:   true,
+			wantTunnel:   mustPrefixes("10.244.1.0/24"),
+		},
+		{
+			name:         "no shared routing group but same topology group - direct (OR)",
+			localPodCIDR: "10.244.0.0/24",
+			remoteNode:   makeNodeWithPodCIDRs("10.0.0.10", "10.244.1.0/24"),
+			entries: []subnetmap.SubnetTableEntry{
+				subnetmap.NewSubnetEntry(netip.MustParsePrefix("10.244.0.0/16"), 1),
+			},
+			autoDirect:  true,
+			localGroup:  "a",
+			remoteGroup: "b",
+			wantDirect:  mustPrefixes("10.244.1.0/24"),
+		},
 		{
 			name:         "same subnet group - direct",
 			localPodCIDR: "10.244.0.0/24",
@@ -391,13 +434,24 @@ func TestClassifyRemoteCIDRs(t *testing.T) {
 			if tt.localPodCIDR != "" {
 				localNode.Node.IPv4AllocCIDR = nodeTypes.PrefixFrom(netip.MustParsePrefix(tt.localPodCIDR))
 			}
+			if tt.localGroup != "" {
+				localNode.Node.Labels = map[string]string{"pool": tt.localGroup}
+			}
+			if tt.remoteGroup != "" {
+				tt.remoteNode.Labels = map[string]string{"pool": tt.remoteGroup}
+			}
 			lns := node.NewTestLocalNodeStore(localNode)
 
 			handler := newNodeHandler(log, DatapathConfiguration{}, nil, &fakeipsec.Agent{}, fakeipsec.Config{}, lns, newNodePolicy(), db, table, nil)
+			// Routing groups: grp-a selects pool=a, grp-b selects pool=b.
+			handler.routingGroups = routinggroup.NewTestGroups(map[string]map[string]string{
+				"grp-a": {"pool": "a"},
+				"grp-b": {"pool": "b"},
+			})
 			handler.nodeConfig.EnableAutoDirectRouting = tt.autoDirect
 
 			localGroups := handler.localSubnetGroups()
-			tunnel, direct := handler.classifyRemoteCIDRs(tt.remoteNode.GetIPv4AllocCIDRs(), localGroups)
+			tunnel, direct := handler.classifyRemoteCIDRs(tt.remoteNode.GetIPv4AllocCIDRs(), localGroups, handler.nativePeer(tt.remoteNode))
 			assert.ElementsMatch(t, tt.wantTunnel, tunnel, "tunnel partition mismatch")
 			assert.ElementsMatch(t, tt.wantDirect, direct, "direct partition mismatch")
 		})

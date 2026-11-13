@@ -44,6 +44,7 @@ import (
 	"github.com/cilium/cilium/pkg/node"
 	nodeTypes "github.com/cilium/cilium/pkg/node/types"
 	"github.com/cilium/cilium/pkg/option"
+	"github.com/cilium/cilium/pkg/routinggroup"
 	cslices "github.com/cilium/cilium/pkg/slices"
 	"github.com/cilium/cilium/pkg/time"
 )
@@ -96,6 +97,10 @@ type linuxNodeHandler struct {
 	db          *statedb.DB
 	subnetTable statedb.RWTable[subnetmap.SubnetTableEntry]
 
+	// routingGroups are the hybrid routing node groups (CiliumRoutingGroup);
+	// nil if not provided.
+	routingGroups *routinggroup.Groups
+
 	ipsecCfg ipsecTypes.Config
 
 	// configReady is closed after the first NodeConfigurationChanged call. Node
@@ -140,6 +145,7 @@ func NewNodeHandler(
 	subnetTable statedb.RWTable[subnetmap.SubnetTableEntry],
 	pruneExclusions *routeReconciler.PruneExclusion,
 	routeManager *routeReconciler.DesiredRouteManager,
+	rg routinggroup.In,
 ) node.IDHandler {
 	routeInitializer := routeManager.RegisterInitializer("node-handler")
 
@@ -160,6 +166,7 @@ func NewNodeHandler(
 		subnetTable,
 		pruneExclusions,
 	)
+	handler.routingGroups = rg.Groups
 	checkpoint := newLinuxNodeCheckpoint(
 		log,
 		health,
@@ -1019,6 +1026,19 @@ func (n *linuxNodeHandler) localSubnetGroups() map[uint32]struct{} {
 	return groups
 }
 
+// nativePeer reports whether the remote node shares a routing group
+// (CiliumRoutingGroup) with the local node.
+func (n *linuxNodeHandler) nativePeer(remote *nodeTypes.Node) bool {
+	if remote == nil || n.routingGroups == nil || n.localNodeStore == nil {
+		return false
+	}
+	ln, err := n.localNodeStore.Get(context.Background())
+	if err != nil {
+		return false
+	}
+	return n.routingGroups.Native(ln.Labels, remote.Labels)
+}
+
 // classifyRemoteCIDRs partitions prefixes into tunnel- and direct-eligible sets
 // purely by subnet-group membership; whether direct routes are actually
 // installed for the direct-eligible set is decided by the caller based on
@@ -1026,9 +1046,16 @@ func (n *linuxNodeHandler) localSubnetGroups() map[uint32]struct{} {
 // A prefix is direct-eligible iff its subnet group (per admin-configured topology)
 // matches one of the local node's groups; otherwise it is tunnel-eligible
 // (safe default when the group is unknown).
-func (n *linuxNodeHandler) classifyRemoteCIDRs(prefixes []netip.Prefix, localGroups map[uint32]struct{}) (tunnel, direct []netip.Prefix) {
+//
+// If nativePeer is true (the remote node shares a routing group with the
+// local node), every prefix is direct-eligible.
+func (n *linuxNodeHandler) classifyRemoteCIDRs(prefixes []netip.Prefix, localGroups map[uint32]struct{}, nativePeer bool) (tunnel, direct []netip.Prefix) {
 	for _, prefix := range prefixes {
 		if !prefix.IsValid() {
+			continue
+		}
+		if nativePeer {
+			direct = append(direct, prefix)
 			continue
 		}
 		if gid := n.lookupSubnetID(prefix.Addr()); gid != 0 {
@@ -1049,8 +1076,9 @@ func (n *linuxNodeHandler) classifyRemoteCIDRs(prefixes []netip.Prefix, localGro
 // classification (in case a CIDR's group changed since the previous update).
 func (n *linuxNodeHandler) updateHybridRoutes(oldNode, newNode *nodeTypes.Node, isLocalNode bool) error {
 	localGroups := n.localSubnetGroups()
-	newTun4, newDir4 := n.classifyRemoteCIDRs(newNode.GetIPv4AllocCIDRs(), localGroups)
-	newTun6, newDir6 := n.classifyRemoteCIDRs(newNode.GetIPv6AllocCIDRs(), localGroups)
+	native := n.nativePeer(newNode)
+	newTun4, newDir4 := n.classifyRemoteCIDRs(newNode.GetIPv4AllocCIDRs(), localGroups, native)
+	newTun6, newDir6 := n.classifyRemoteCIDRs(newNode.GetIPv6AllocCIDRs(), localGroups, native)
 	var old4, old6 []netip.Prefix
 	if oldNode != nil {
 		old4 = oldNode.GetIPv4AllocCIDRs()

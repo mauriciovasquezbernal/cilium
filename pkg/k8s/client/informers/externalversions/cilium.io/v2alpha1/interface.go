@@ -39,6 +39,8 @@ type Interface interface {
 	CiliumResourceIPPools() TypedCiliumResourceIPPoolInformer
 	// CiliumResourceNetworkConfigs returns a CiliumResourceNetworkConfigInformer.
 	CiliumResourceNetworkConfigs() TypedCiliumResourceNetworkConfigInformer
+	// CiliumRoutingGroups returns a CiliumRoutingGroupInformer.
+	CiliumRoutingGroups() TypedCiliumRoutingGroupInformer
 }
 
 type version struct {
@@ -120,4 +122,9 @@ func (v *version) CiliumResourceIPPools() TypedCiliumResourceIPPoolInformer {
 // CiliumResourceNetworkConfigs returns a TypedCiliumResourceNetworkConfigInformer.
 func (v *version) CiliumResourceNetworkConfigs() TypedCiliumResourceNetworkConfigInformer {
 	return &ciliumResourceNetworkConfigInformer{factory: v.factory, tweakListOptions: v.tweakListOptions}
+}
+
+// CiliumRoutingGroups returns a TypedCiliumRoutingGroupInformer.
+func (v *version) CiliumRoutingGroups() TypedCiliumRoutingGroupInformer {
+	return &ciliumRoutingGroupInformer{factory: v.factory, tweakListOptions: v.tweakListOptions}
 }

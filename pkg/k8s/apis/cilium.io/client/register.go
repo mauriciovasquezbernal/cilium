@@ -86,6 +86,9 @@ const (
 
 	// CPIPCRDName is the full name of the CiliumPodIPPool CRD.
 	CPIPCRDName = k8sconstv2alpha1.CPIPKindDefinition + "/" + k8sconstv2alpha1.CustomResourceDefinitionVersion
+	// CRGCRDName is the full name of the CiliumRoutingGroup CRD.
+	CRGCRDName = k8sconstv2alpha1.CRGKindDefinition + "/" + k8sconstv2alpha1.CustomResourceDefinitionVersion
+
 	// CGCCCRDName is the full name of the CiliumGatewayClassConfig CRD.
 	CGCCCRDName = k8sconstv2alpha1.CGCCKindDefinition + "/" + k8sconstv2alpha1.CustomResourceDefinitionVersion
 
@@ -200,6 +203,10 @@ func CustomResourceDefinitionList() map[string]*CRDList {
 		synced.CRDResourceName(k8sconstv2alpha1.CPIPName): {
 			Name:     CPIPCRDName,
 			FullName: k8sconstv2alpha1.CPIPName,
+		},
+		synced.CRDResourceName(k8sconstv2alpha1.CRGName): {
+			Name:     CRGCRDName,
+			FullName: k8sconstv2alpha1.CRGName,
 		},
 		synced.CRDResourceName(k8sconstv2alpha1.CGCCName): {
 			Name:     CGCCCRDName,
@@ -345,6 +352,9 @@ var (
 	//go:embed crds/v2alpha1/ciliumpodippools.yaml
 	crdsv2Alpha1CiliumPodIPPools []byte
 
+	//go:embed crds/v2alpha1/ciliumroutinggroups.yaml
+	crdsv2Alpha1CiliumRoutingGroups []byte
+
 	//go:embed crds/v2alpha1/ciliumgatewayclassconfigs.yaml
 	crdsv2Alpha1CiliumGatewayClassConfigs []byte
 
@@ -424,6 +434,8 @@ func GetPregeneratedCRD(logger *slog.Logger, crdName string) apiextensionsv1.Cus
 		crdBytes = crdsv2Alpha1CiliumL2AnnouncementPolicies
 	case CPIPCRDName:
 		crdBytes = crdsv2Alpha1CiliumPodIPPools
+	case CRGCRDName:
+		crdBytes = crdsv2Alpha1CiliumRoutingGroups
 	case CGCCCRDName:
 		crdBytes = crdsv2Alpha1CiliumGatewayClassConfigs
 	case CDPPCRDName:

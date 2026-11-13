@@ -194,6 +194,14 @@ func NewTestConfig(proto EncapProtocol) Config {
 	return cfg
 }
 
+// NewTestConfigWithUnderlay returns a new TunnelConfig for testing purposes,
+// with the given underlay protocol.
+func NewTestConfigWithUnderlay(proto EncapProtocol, underlay UnderlayProtocol) Config {
+	cfg := NewTestConfig(proto)
+	cfg.underlay = underlay
+	return cfg
+}
+
 // EncapProtocol returns the enabled tunnel protocol. The tunnel protocol may be
 // set to either VXLAN or Geneve even when the primary mode is native routing, in
 // case an additional feature (e.g., egress gateway) may request some traffic to

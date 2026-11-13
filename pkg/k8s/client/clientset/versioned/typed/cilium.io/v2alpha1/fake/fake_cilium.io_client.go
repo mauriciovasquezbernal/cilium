@@ -71,6 +71,10 @@ func (c *FakeCiliumV2alpha1) CiliumResourceNetworkConfigs() v2alpha1.CiliumResou
 	return newFakeCiliumResourceNetworkConfigs(c)
 }
 
+func (c *FakeCiliumV2alpha1) CiliumRoutingGroups() v2alpha1.CiliumRoutingGroupInterface {
+	return newFakeCiliumRoutingGroups(c)
+}
+
 // RESTClient returns a RESTClient that is used to communicate
 // with API server by this client implementation.
 func (c *FakeCiliumV2alpha1) RESTClient() rest.Interface {

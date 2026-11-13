@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/netip"
 
+	"github.com/cilium/statedb"
 	"go4.org/netipx"
 
 	"github.com/cilium/cilium/pkg/bpf"
@@ -20,6 +21,8 @@ import (
 	ipcacheMap "github.com/cilium/cilium/pkg/maps/ipcache"
 	monitorAPI "github.com/cilium/cilium/pkg/monitor/api"
 	"github.com/cilium/cilium/pkg/node"
+	"github.com/cilium/cilium/pkg/option"
+	"github.com/cilium/cilium/pkg/routinggroup"
 )
 
 // monitorNotify is an interface to notify the monitor about ipcache changes.
@@ -47,17 +50,46 @@ type BPFListener struct {
 	tunnelConf tunnel.Config
 
 	localNodeStore *node.LocalNodeStore
+
+	// hybridRouting is true when the routing mode is hybrid. Only then are
+	// routing groups used to skip the tunnel for remote endpoints.
+	hybridRouting bool
+	db            *statedb.DB
+	nodes         statedb.Table[*node.Node]
+	routingGroups *routinggroup.Groups
 }
 
 // NewListener returns a new listener to push IPCache entries into BPF maps.
-func NewListener(m Map, mn monitorNotify, tunnelConf tunnel.Config, logger *slog.Logger, localNodeStore *node.LocalNodeStore) *BPFListener {
+func NewListener(m Map, mn monitorNotify, tunnelConf tunnel.Config, logger *slog.Logger, localNodeStore *node.LocalNodeStore,
+	dcfg *option.DaemonConfig, db *statedb.DB, nodes statedb.Table[*node.Node], rg routinggroup.In) *BPFListener {
 	return &BPFListener{
 		logger:         logger,
 		bpfMap:         m,
 		monitorNotify:  mn,
 		tunnelConf:     tunnelConf,
 		localNodeStore: localNodeStore,
+		hybridRouting:  dcfg != nil && dcfg.RoutingMode == option.RoutingModeHybrid,
+		db:             db,
+		nodes:          nodes,
+		routingGroups:  rg.Groups,
 	}
+}
+
+// nativePeer reports whether the node owning tunnelEndpoint shares a routing
+// group with the local node (given the local node's labels). It returns
+// false if the node is unknown or no group matches, so the entry keeps the
+// default (tunnel) behavior.
+func (l *BPFListener) nativePeer(localLabels map[string]string, tunnelEndpoint netip.Addr) bool {
+	if !l.hybridRouting || l.routingGroups == nil || l.db == nil || l.nodes == nil {
+		return false
+	}
+	txn := l.db.ReadTxn()
+	for n := range l.nodes.List(txn, node.NodeByAddress(cmtypes.AddrClusterFrom(tunnelEndpoint.Unmap(), 0))) {
+		if n.Local == nil && l.routingGroups.Native(localLabels, n.Labels) {
+			return true
+		}
+	}
+	return false
 }
 
 func (l *BPFListener) notifyMonitor(modType ipcache.CacheModification,
@@ -129,11 +161,13 @@ func (l *BPFListener) OnIPIdentityCacheChange(modType ipcache.CacheModification,
 	switch modType {
 	case ipcache.Upsert:
 		var tunnelEndpoint netip.Addr
+		var localLabels map[string]string
 		if newHostIP != nil {
 			ln, err := l.localNodeStore.Get(context.Background())
 			if err != nil {
 				logging.Fatal(l.logger, "Failed to retrieve local node")
 			}
+			localLabels = ln.Labels
 
 			// If the hostIP is specified and it doesn't point to
 			// the local host, then the ipcache should be populated
@@ -151,6 +185,15 @@ func (l *BPFListener) OnIPIdentityCacheChange(modType ipcache.CacheModification,
 					tunnelEndpoint = addr
 				}
 			}
+		}
+		// Hybrid routing: skip the tunnel for endpoints on nodes that share
+		// a routing group with the local node. The userspace ipcache never
+		// stores this flag, so it's recomputed from scratch on every write,
+		// including the replay done after routing group changes.
+		if tunnelEndpoint.IsValid() && l.nativePeer(localLabels, tunnelEndpoint) {
+			endpointFlags |= uint8(ipcacheMap.FlagSkipTunnel)
+			scopedLog.Debug("Skipping tunnel for endpoint in a shared routing group",
+				logfields.TunnelPeer, tunnelEndpoint)
 		}
 		value := ipcacheMap.NewValue(uint32(newID.ID), tunnelEndpoint, encryptKey,
 			ipcacheMap.RemoteEndpointInfoFlags(endpointFlags))

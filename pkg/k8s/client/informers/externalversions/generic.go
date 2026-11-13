@@ -107,6 +107,8 @@ func (f *sharedInformerFactory) ForResource(resource schema.GroupVersionResource
 		return &genericInformer{resource: resource.GroupResource(), informer: f.Cilium().V2alpha1().CiliumResourceIPPools().Informer()}, nil
 	case v2alpha1.SchemeGroupVersion.WithResource("ciliumresourcenetworkconfigs"):
 		return &genericInformer{resource: resource.GroupResource(), informer: f.Cilium().V2alpha1().CiliumResourceNetworkConfigs().Informer()}, nil
+	case v2alpha1.SchemeGroupVersion.WithResource("ciliumroutinggroups"):
+		return &genericInformer{resource: resource.GroupResource(), informer: f.Cilium().V2alpha1().CiliumRoutingGroups().Informer()}, nil
 
 	}
 

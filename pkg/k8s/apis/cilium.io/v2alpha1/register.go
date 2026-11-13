@@ -59,6 +59,12 @@ const (
 	CPIPKindDefinition = "CiliumPodIPPool"
 	CPIPName           = CPIPPluralName + "." + CustomResourceDefinitionGroup
 
+	// CiliumRoutingGroup (CRG)
+	CRGPluralName     = "ciliumroutinggroups"
+	CRGListName       = "ciliumroutinggrouplists"
+	CRGKindDefinition = "CiliumRoutingGroup"
+	CRGName           = CRGPluralName + "." + CustomResourceDefinitionGroup
+
 	// CiliumGatewayClassConfig (CGCC)
 	CGCCPluralName     = "ciliumgatewayclassconfigs"
 	CGCCListName       = "ciliumgatewayclassconfiglists"
@@ -159,6 +165,8 @@ func addKnownTypes(scheme *runtime.Scheme) error {
 		&CiliumPodIPPoolList{},
 		&CiliumNodeConfig{},
 		&CiliumNodeConfigList{},
+		&CiliumRoutingGroup{},
+		&CiliumRoutingGroupList{},
 
 		// new Gateway API types
 		&CiliumGatewayClassConfig{},

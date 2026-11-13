@@ -157,6 +157,12 @@ func (h *Handler) getNodeCIDRs(n *node.Node) ([]netip.Prefix, []netip.Prefix, er
 		return nil, nil, fmt.Errorf("local node not found in hybrid routing mode")
 	}
 
+	// A remote node sharing a routing group (CiliumRoutingGroup) with the
+	// local node gets direct routes for all its Pod CIDRs.
+	if h.routingGroups.Native(local.Labels, n.Labels) {
+		return n.GetIPv4AllocCIDRs(), n.GetIPv6AllocCIDRs(), nil
+	}
+
 	// get local groups
 	groups := make(map[uint32]struct{})
 	for _, prefix := range append(local.GetIPv4AllocCIDRs(),

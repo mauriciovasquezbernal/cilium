@@ -32,3 +32,5 @@ type CiliumQoSPolicyExpansion interface{}
 type CiliumResourceIPPoolExpansion interface{}
 
 type CiliumResourceNetworkConfigExpansion interface{}
+
+type CiliumRoutingGroupExpansion interface{}

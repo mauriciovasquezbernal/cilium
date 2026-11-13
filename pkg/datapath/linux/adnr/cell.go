@@ -16,6 +16,7 @@ import (
 	subnetmap "github.com/cilium/cilium/pkg/maps/subnet"
 	"github.com/cilium/cilium/pkg/node"
 	"github.com/cilium/cilium/pkg/option"
+	"github.com/cilium/cilium/pkg/routinggroup"
 )
 
 const componentName = "auto-direct-node-routes"
@@ -39,6 +40,7 @@ type Params struct {
 	NodePolicy    *linux.NodePolicy
 	JobGroup      job.Group
 	Logger        *slog.Logger
+	RoutingGroups *routinggroup.Groups `optional:"true"`
 }
 
 func RegisterHandler(params Params) {
@@ -57,6 +59,7 @@ func RegisterHandler(params Params) {
 		initializer:   params.RouteManager.RegisterInitializer(componentName),
 		cfg:           params.DaemonConfig,
 		logger:        params.Logger,
+		routingGroups: params.RoutingGroups,
 	}
 
 	h.logger.Info("ADNR handler registered")
@@ -78,4 +81,5 @@ type Handler struct {
 	initializer   routeReconciler.Initializer
 	cfg           *option.DaemonConfig
 	logger        *slog.Logger
+	routingGroups *routinggroup.Groups
 }

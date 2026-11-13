@@ -97,6 +97,7 @@ rules:
   - ciliumnodes
   - ciliumnodeconfigs
   - ciliumcidrgroups
+  - ciliumroutinggroups
   - ciliuml2announcementpolicies
   - ciliumpodippools
   - ciliumdatapathplugins

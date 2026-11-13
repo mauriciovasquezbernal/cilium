@@ -68,3 +68,7 @@ type CiliumResourceIPPoolListerExpansion interface{}
 // CiliumResourceNetworkConfigListerExpansion allows custom methods to be added to
 // CiliumResourceNetworkConfigLister.
 type CiliumResourceNetworkConfigListerExpansion interface{}
+
+// CiliumRoutingGroupListerExpansion allows custom methods to be added to
+// CiliumRoutingGroupLister.
+type CiliumRoutingGroupListerExpansion interface{}

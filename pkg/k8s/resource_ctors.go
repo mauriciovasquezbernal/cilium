@@ -244,6 +244,20 @@ func CiliumCIDRGroupResource(params CiliumResourceParams, opts ...func(*metav1.L
 	return resource.New[*cilium_api_v2.CiliumCIDRGroup](params.Lifecycle, lw, params.MetricsProvider, resource.WithMetric("CiliumCIDRGroup"), resource.WithCRDSync(params.CRDSyncPromise)), nil
 }
 
+// CiliumRoutingGroupResource watches CiliumRoutingGroups (hybrid routing node
+// groups). The CRD isn't required at agent startup; the watch starts once it
+// exists.
+func CiliumRoutingGroupResource(params CiliumResourceParams, opts ...func(*metav1.ListOptions)) (resource.Resource[*cilium_api_v2alpha1.CiliumRoutingGroup], error) {
+	if !params.ClientSet.IsEnabled() {
+		return nil, nil
+	}
+	lw := utils.ListerWatcherWithModifiers(
+		utils.ListerWatcherFromTyped[*cilium_api_v2alpha1.CiliumRoutingGroupList](params.ClientSet.CiliumV2alpha1().CiliumRoutingGroups()),
+		opts...,
+	)
+	return resource.New[*cilium_api_v2alpha1.CiliumRoutingGroup](params.Lifecycle, lw, params.MetricsProvider, resource.WithMetric("CiliumRoutingGroup"), resource.WithCRDSync(params.CRDSyncPromise)), nil
+}
+
 func CiliumPodIPPoolResource(params CiliumResourceParams, opts ...func(*metav1.ListOptions)) (resource.Resource[*cilium_api_v2.CiliumPodIPPool], error) {
 	if !params.ClientSet.IsEnabled() {
 		return nil, nil
